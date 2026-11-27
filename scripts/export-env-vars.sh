@@ -1,0 +1,1 @@
+export DATABASE_URL='postgres://postgres:maplab@127.0.0.1:5433/postgres?sslmode=disable'
