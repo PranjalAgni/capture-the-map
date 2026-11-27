@@ -56,6 +56,58 @@ func tiles(pool *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func claim(pool *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "Use POST to claim a tile", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var input struct {
+			X    *int   `json:"x"`
+			Y    *int   `json:"y"`
+			Team string `json:"team"`
+		}
+
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			http.Error(w, "Expected a JSON object with x, y, and team", http.StatusBadRequest)
+			return
+		}
+
+		if input.X == nil || input.Y == nil {
+			http.Error(w, "Both x and y are required", http.StatusBadRequest)
+			return
+		}
+
+		x, y := *input.X, *input.Y
+		if x < 0 || x > 255 || y < 0 || y > 255 {
+			http.Error(w, "Coordinates must be between 0 and 255", http.StatusBadRequest)
+			return
+		}
+		if input.Team == "" {
+			http.Error(w, "A team is required", http.StatusBadRequest)
+			return
+		}
+
+		const query = `
+			INSERT INTO tiles (x, y, team)
+			VALUES ($1, $2, $3)
+			ON CONFLICT (x, y) DO UPDATE
+			SET team = EXCLUDED.team
+		`
+
+		_, err := pool.Exec(r.Context(), query, x, y, input.Team)
+		if err != nil {
+			log.Printf("claim tile (%d, %d): %v", x, y, err)
+			http.Error(w, "Could not claim tile", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func run() error {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
@@ -79,6 +131,7 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", health)
 	mux.HandleFunc("/tiles", tiles(pool))
+	mux.HandleFunc("/claim", claim(pool))
 
 	log.Println("Listening on http://localhost:7777")
 	return http.ListenAndServe("localhost:7777", mux)
