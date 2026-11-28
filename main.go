@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,10 +23,73 @@ func health(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "Capture the Map is running")
 }
 
+func readCoord(r *http.Request, name string) (int, error) {
+	raw := r.URL.Query().Get(name)
+
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer", name)
+	}
+	if value < 0 || value > 255 {
+		return 0, fmt.Errorf("%s must be between 0 and 255", name)
+	}
+
+	return value, nil
+}
+
+/**
+query := "SELECT x, y, team FROM tiles"
+var args []any
+
+params := r.URL.Query()
+if params.Has("minX") || params.Has("maxX") ||
+	params.Has("minY") || params.Has("maxY") {
+	// Read all four coordinates here.
+	// Return HTTP 400 if a value is invalid or a minimum exceeds its maximum.
+
+	query += " WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4"
+	args = []any{minX, maxX, minY, maxY}
+}
+
+query += " ORDER BY x, y"
+rows, err := pool.Query(r.Context(), query, args...)
+**/
+
 func tiles(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+
+		query := "SELECT x, y, team FROM tiles"
+		var args []any
+
+		params := r.URL.Query()
+		if params.Has("minX") || params.Has("maxX") ||
+			params.Has("minY") || params.Has("maxY") {
+			// Read all four coordinates here.
+			// Return HTTP 400 if a value is invalid or a minimum exceeds its maximum.
+			minX, err1 := readCoord(r, "minX")
+			maxX, err2 := readCoord(r, "maxX")
+			minY, err3 := readCoord(r, "minY")
+			maxY, err4 := readCoord(r, "maxY")
+
+			if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+				http.Error(w, "Invalid coordinate parameters", http.StatusBadRequest)
+				return
+			}
+
+			if minX > maxX || minY > maxY {
+				http.Error(w, "Minimum coordinates cannot exceed maximum coordinates", http.StatusBadRequest)
+				return
+			}
+
+			query += " WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4"
+			args = []any{minX, maxX, minY, maxY}
+		}
+
+		query += " ORDER BY x, y"
+
 		rows, err := pool.Query(r.Context(),
-			"SELECT x, y, team FROM tiles ORDER BY x, y")
+			query, args...)
+
 		if err != nil {
 			log.Printf("query tiles: %v", err)
 			http.Error(w, "Could not load tiles", http.StatusInternalServerError)
