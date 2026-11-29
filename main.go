@@ -37,24 +37,6 @@ func readCoord(r *http.Request, name string) (int, error) {
 	return value, nil
 }
 
-/**
-query := "SELECT x, y, team FROM tiles"
-var args []any
-
-params := r.URL.Query()
-if params.Has("minX") || params.Has("maxX") ||
-	params.Has("minY") || params.Has("maxY") {
-	// Read all four coordinates here.
-	// Return HTTP 400 if a value is invalid or a minimum exceeds its maximum.
-
-	query += " WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4"
-	args = []any{minX, maxX, minY, maxY}
-}
-
-query += " ORDER BY x, y"
-rows, err := pool.Query(r.Context(), query, args...)
-**/
-
 func tiles(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
