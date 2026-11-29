@@ -193,6 +193,7 @@ func run() error {
 	log.Println("Connected to PostgreSQL")
 
 	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.Dir("web")))
 	mux.HandleFunc("/health", health)
 	mux.HandleFunc("/tiles", tiles(pool))
 	mux.HandleFunc("/claim", claim(pool))

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capture the Map</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px 16px;
+        font-family: system-ui, sans-serif;
+        color: #1c3027;
+        background: #f5f6f1;
+      }
+
+      main {
+        max-width: 520px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 20px 0 12px;
+      }
+
+      select {
+        padding: 6px 10px;
+        font: inherit;
+      }
+
+      #board {
+        display: grid;
+        grid-template-columns: repeat(16, minmax(0, 1fr));
+        gap: 2px;
+      }
+
+      .tile {
+        aspect-ratio: 1;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        background: #dce1db;
+        cursor: pointer;
+      }
+
+      .tile.jade {
+        background: #17835f;
+      }
+      .tile.amber {
+        background: #d89129;
+      }
+      .tile.iris {
+        background: #8b62b3;
+      }
+
+      .tile:hover,
+      .tile:focus-visible {
+        outline: 2px solid #17271e;
+        outline-offset: -2px;
+      }
+
+      .tile:disabled {
+        cursor: wait;
+      }
+
+      #status {
+        min-height: 1.5em;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <h1>Capture the Map</h1>
+      <p>Pick a team, then click a tile to claim it.</p>
+
+      <div class="controls">
+        <label for="team">Your team</label>
+        <select id="team">
+          <option value="jade">Jade</option>
+          <option value="amber">Amber</option>
+          <option value="iris">Iris</option>
+        </select>
+      </div>
+
+      <div id="board" role="group" aria-label="Map tiles"></div>
+      <p id="status" role="status">Loading board…</p>
+    </main>
+
+    <script>
+      const board = document.querySelector('#board');
+      const teamPicker = document.querySelector('#team');
+      const status = document.querySelector('#status');
+
+      const viewport = { minX: 120, maxX: 135, minY: 120, maxY: 135 };
+      const teamColors = new Set(['jade', 'amber', 'iris']);
+
+      async function drawBoard() {
+        const params = new URLSearchParams(viewport);
+        const response = await fetch(`/tiles?${params}`, { cache: 'no-store' });
+
+        if (!response.ok) {
+          throw new Error(
+            `Could not load the board (HTTP ${response.status}).`,
+          );
+        }
+
+        const tiles = await response.json();
+        const owners = new Map(
+          tiles.map((tile) => [`${tile.x},${tile.y}`, tile.team]),
+        );
+
+        const cells = document.createDocumentFragment();
+
+        for (let y = viewport.minY; y <= viewport.maxY; y++) {
+          for (let x = viewport.minX; x <= viewport.maxX; x++) {
+            const owner = owners.get(`${x},${y}`);
+            const cell = document.createElement('button');
+
+            cell.type = 'button';
+            cell.className = 'tile';
+            if (teamColors.has(owner)) cell.classList.add(owner);
+
+            cell.title = `(${x}, ${y}) · ${owner ?? 'unclaimed'}`;
+            cell.setAttribute('aria-label', `Claim tile ${cell.title}`);
+            cell.addEventListener('click', () => claimTile(x, y));
+
+            cells.append(cell);
+          }
+        }
+
+        board.replaceChildren(cells);
+      }
+
+      async function claimTile(x, y) {
+        const team = teamPicker.value;
+        let saved = false;
+
+        // Finish this move and its redraw before accepting another click.
+        for (const cell of board.children) cell.disabled = true;
+        status.textContent = `Claiming (${x}, ${y}) for ${team}…`;
+
+        try {
+          const response = await fetch('/claim', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ x, y, team }),
+          });
+
+          if (!response.ok) {
+            const message = (await response.text()).trim();
+            throw new Error(
+              message || `Claim failed (HTTP ${response.status}).`,
+            );
+          }
+
+          // POST /claim returns 204. GET /tiles supplies the updated board.
+          saved = true;
+          await drawBoard();
+          status.textContent = `Claim saved for ${team} at (${x}, ${y}).`;
+        } catch (error) {
+          status.textContent = saved
+            ? `Claim saved, but the board could not refresh. ${error.message}`
+            : `Could not confirm the claim. ${error.message}`;
+        } finally {
+          for (const cell of board.children) cell.disabled = false;
+        }
+      }
+
+      drawBoard()
+        .then(() => {
+          status.textContent = 'Viewing x = 120–135 and y = 120–135.';
+        })
+        .catch((error) => {
+          status.textContent = error.message;
+        });
+    </script>
+  </body>
+</html>
