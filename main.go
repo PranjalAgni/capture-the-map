@@ -40,7 +40,7 @@ func readCoord(r *http.Request, name string) (int, error) {
 func tiles(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
-		query := "SELECT x, y, team FROM tiles"
+		query := "SELECT x, y, team FROM tiles_partitioned"
 		var args []any
 
 		params := r.URL.Query()
@@ -137,7 +137,7 @@ func claim(pool *pgxpool.Pool) http.HandlerFunc {
 		}
 
 		const query = `
-			INSERT INTO tiles (x, y, team)
+			INSERT INTO tiles_partitioned (x, y, team)
 			VALUES ($1, $2, $3)
 			ON CONFLICT (x, y) DO UPDATE
 			SET team = EXCLUDED.team
