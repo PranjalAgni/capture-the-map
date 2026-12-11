@@ -119,6 +119,4 @@ Look for `tiles_west` in the plan. Change the upper x bound from 127 to 128 and 
 
 ## Next experiments
 
-- Add viewport bounds to `GET /tiles` so the game can request just the visible rectangle.
-- Draw those tiles in a browser and send a claim when a player clicks a square.
-- Revisit sharding by placing west and east on independent PostgreSQL instances. Use the same two viewport queries to work out when Go needs to contact one database or both.
+- Understand partitioning now such that we have 2 DB servers
